@@ -1,0 +1,548 @@
+SQL SERVER + VISUAL STUDIO | SIFIRDAN ÇALIŞMA NOTU
+ASP.NET Web Forms / C# / AJAX / JSON / Listbox / Select2 / DataTable
+=================================================================
+Bu dosya sınav ÖNCESİ kişisel çalışma içindir.
+Sınav belgesinde yapay zekâ ve kayıtlı yardımcı dosya kullanımı yasak.
+GitHub'a kişisel çalışma arşivi için yükle; sınav kurallarını aşmak için açma.
+Hocanın gerçek proje dosyalarının tümü elimizde olmadığı için bu örnek
+orijinal projede çalıştırılarak doğrulanmadı. Tablo/sütun adları örnektir.
+ASLA kullanıcı adı, parola, okul sunucusu adresi veya özel veriyi GitHub'a koyma.
+
+1. HOCA NE İSTİYOR?
+------------------
+45 dakika, 40 puan, iki soru.
+Hoca hazır UygulamaSinavi projesini ve SQL veritabanını verir.
+Soru 1: Bir tablodan ID ve isim getir, Listbox veya Select2 göster.
+Soru 2: İstenen tablonun tüm kayıtlarını DataTable olarak listele.
+
+Veri akışı:
+SQL Server -> DataClass.cs -> Default.aspx.cs (WebMethod + JSON)
+-> Default.aspx (AJAX + JSON.parse) -> HTML liste ve tablo
+
+Çalışma sırası:
+  A) SSMS: SQL'e bağlan, veritabanı / tablo / sütunları öğren.
+  B) MainClass.cs: Secenek taşıyıcı sınıfını yaz.
+  C) DataClass.cs: ConStr + iki veri çekme metodu.
+  D) Default.aspx.cs: iki WebMethod.
+  E) Default.aspx: HTML + iki AJAX fonksiyonu + sayfa açılış çağrısı.
+  F) Ctrl+Shift+S, Ctrl+Shift+B, F5.
+
+2. SSMS: SQL SERVER'A BAĞLANMA
+-----------------------------
+- Başlat menüsünde SQL Server Management Studio ara ve aç.
+- Evde: Server name = localhost\SQLEXPRESS01 (kendi kurulumundaki instance).
+- Authentication = Windows Authentication.
+- Okulda hocanın verdiği sunucu ve giriş türünü kullan.
+- SQL Server Authentication istenirse verilen hesap bilgilerini kullan.
+- Connect / Bağlan.
+- Solda Object Explorer -> Databases -> ilgili DB -> Tables.
+- İlgili tabloyu genişlet -> Columns altında gerçek sütun adlarını gör.
+- New Query düğmesine bas; üstte doğru veritabanı seçili olsun.
+- Örnek oto galeri SQL sorguları:
+
+SELECT TOP (5) * FROM dbo.Markalar;
+SELECT MarkaID, MarkaAdi FROM dbo.Markalar;
+SELECT * FROM dbo.AracSatislari;
+
+Execute veya F5 ile sorguları dene.
+İlk sorguda iki sütun seç: ID önce, görünen ad sonra.
+İkinci sorgu genellikle tüm sütunları getirir.
+Tablo ve sütun adlarını tahmin etme, veritabanından doğrula.
+
+2A. EVDE PROVA İÇİN KENDİ VERİTABANINI OLUŞTUR (İSTEĞE BAĞLI)
+------------------------------------------------------------
+YALNIZCA kendi yerel SQL Express sunucunda bir kez çalıştır.
+Okulun hazır sınav sunucusunda CREATE / INSERT çalıştırma.
+
+CREATE DATABASE QuizProvaDB;
+GO
+USE QuizProvaDB;
+GO
+CREATE TABLE dbo.Markalar (
+    MarkaID INT PRIMARY KEY,
+    MarkaAdi NVARCHAR(50)
+);
+INSERT INTO dbo.Markalar VALUES
+(1, N'Volkswagen'), (2, N'BMW'), (3, N'Mercedes');
+
+CREATE TABLE dbo.AracSatislari (
+    SatisID INT PRIMARY KEY,
+    Marka NVARCHAR(50),
+    Model NVARCHAR(50),
+    Fiyat DECIMAL(18,2)
+);
+INSERT INTO dbo.AracSatislari VALUES
+(1, N'Volkswagen', N'Passat', 1250000),
+(2, N'BMW', N'320i', 1850000);
+
+SELECT * FROM dbo.Markalar;
+SELECT * FROM dbo.AracSatislari;
+
+Databases üzerine sağ tık -> Refresh -> QuizProvaDB.
+Kendi provanda DataClass.cs bağlantısında QuizProvaDB kullan.
+
+3. VISUAL STUDIO'DA HAZIR PROJEYİ AÇ
+-----------------------------------
+Visual Studio -> Open a project or solution -> UygulamaSinavi.sln.
+SLN tek başına proje değildir. Öğretmenin verdiği tüm proje klasörü gerekli.
+Sağdaki Solution Explorer yoksa View -> Solution Explorer.
+Dosyaların üzerine çift tıkla; Default.aspx yanındaki oka basınca
+Default.aspx.cs alt dosyasını görürsün.
+İsteğe bağlı: View -> Server Explorer -> Data Connections -> Add Connection
+ile aynı veritabanını Test Connection yapabilirsin.
+Bu, aşağıdaki ConStr ayarının yerine geçmez.
+
+4. MAINCLASS.CS | TAŞIYICI SINIF
+--------------------------------
+NEREYE?
+MainClass.cs dosyasında Ctrl+F ile Container (taşıyıcı) yorumunu bul.
+Yorumun altına, MainClass sınıfının son } parantezinden önce ekle.
+Hazır ConvertJsonData ve GetIPAddress metotlarını SİLME.
+
+YAZILACAK KOD (bütün konularda aynı):
+
+public class Secenek
+{
+    public string id { get; set; }
+    public string text { get; set; }
+}
+
+id = SQL'deki benzersiz değer (örneğin 1).
+text = kullanıcının göreceği isim (örneğin Volkswagen).
+Bu örnekte taşıyıcı MainClass içinde yer alır.
+DataClass : MainClass ise Secenek adına doğrudan erişilebilir.
+Hazır projen farklı ise MainClass.Secenek adını kullanarak türleri eşleştir.
+
+5. DATACLASS.CS | SQL BAĞLANTISI
+--------------------------------
+NEREYE?
+DataClass.cs aç -> Ctrl+F -> Initial Catalog.
+DataClass() constructor içindeki hazır ConStr satırını bul.
+
+Sınavda yalnızca bağlantı metnindeki uygun alanı değiştir:
+Initial Catalog=web_OtoGaleriDB;
+Eczane örneği:
+Initial Catalog=web_EczaneDB;
+
+Bunlar birer bağımsız C# satırı değil; hazır bağlantı metninin içindeki parçalar.
+Okulda sunucu, kullanıcı veya parolayı hoca nasıl verdiyse öyle ayarla.
+
+EVDE YEREL PROVADA kullanılabilecek bağlantı örneği
+(kendi instance adın farklı ise onu değiştir):
+ConStr = @"Data Source=localhost\SQLEXPRESS01;Initial Catalog=QuizProvaDB;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;";
+
+Not: TrustServerCertificate=True yalnız yerel prova örneğidir.
+Okul ya da üretim ortamında hocanın/sunucu yöneticisinin güvenlik ayarını kullan.
+
+Dosyanın en üstünde mevcut değilse aşağıdaki using'leri ekle:
+using System.Collections.Generic;
+using System.Data.SqlClient;
+
+6. DATACLASS.CS | SORU 1: LISTBOX / SELECT2
+-------------------------------------------
+NEREYE?
+Constructor DataClass() kapanışından sonra, DataClass sınıfının son
+kapanışından önce. Metot başlığı hazırsa ikinci kez tanımlama;
+yalnız içini tamamla. Sınıfın içinde ama diğer metotların dışında.
+
+TAM METOT (OTO GALERİ ÖRNEĞİ):
+
+public List<Secenek> Select2ListBoxYukle()
+{
+    var sonuc = new List<Secenek>();
+
+    using (SqlConnection con = new SqlConnection(ConStr))
+    {
+        con.Open();
+
+        string sql = "SELECT MarkaID, MarkaAdi FROM dbo.Markalar";
+
+        using (SqlCommand cmd = new SqlCommand(sql, con))
+        using (SqlDataReader dr = cmd.ExecuteReader())
+        {
+            while (dr.Read())
+            {
+                Secenek s = new Secenek();
+                s.id = dr[0].ToString();
+                s.text = dr[1].ToString();
+                sonuc.Add(s);
+            }
+        }
+    }
+
+    return sonuc;
+}
+
+DEĞİŞECEK YER:
+string sql = "SELECT MarkaID, MarkaAdi FROM dbo.Markalar";
+Hangi konu çıkarsa o tablonun gerçek ID ve ad sütunlarını yaz.
+
+MANTIK:
+SqlConnection -> bağlantı
+con.Open() -> aç
+SqlCommand -> SQL komutu
+ExecuteReader() -> sonuç okuyucu
+while(dr.Read()) -> her satır
+dr[0] -> ilk sütun (ID)
+dr[1] -> ikinci sütun (isim)
+sonuc.Add(s) -> listeye ekle
+return sonuc -> listeyi gönder
+using -> bağlantı ve okuyucu iş bitince kapatılır.
+
+Dikkat: SqlDataReader'da dr.Fill(dt) yok. O satırı yazma.
+SELECT * kullanıp ilk iki sütunun her zaman ID ve ad olduğunu varsayma.
+
+7. DATACLASS.CS | SORU 2: DATATABLE
+-----------------------------------
+NEREYE?
+Aynı DataClass.cs dosyasında, Soru 1 metodunun kapanışından sonra,
+DataClass sınıfının son kapanışından önce.
+Hazır metot varsa içini tamamla.
+
+TAM METOT (OTO GALERİ ÖRNEĞİ):
+
+public List<Dictionary<string, string>> DataTableYukle()
+{
+    var sonuc = new List<Dictionary<string, string>>();
+
+    using (SqlConnection con = new SqlConnection(ConStr))
+    {
+        con.Open();
+
+        string sql = "SELECT * FROM dbo.AracSatislari";
+
+        using (SqlCommand cmd = new SqlCommand(sql, con))
+        using (SqlDataReader dr = cmd.ExecuteReader())
+        {
+            while (dr.Read())
+            {
+                var satir = new Dictionary<string, string>();
+
+                for (int i = 0; i < dr.FieldCount; i++)
+                {
+                    satir.Add(dr.GetName(i), dr[i].ToString());
+                }
+
+                sonuc.Add(satir);
+            }
+        }
+    }
+
+    return sonuc;
+}
+
+DEĞİŞECEK YER:
+string sql = "SELECT * FROM dbo.AracSatislari";
+Veritabanındaki gerçek tablo adıyla değiştir.
+
+MANTIK:
+Dictionary = sütun adı ve sütun değeri.
+FieldCount = sütun sayısı.
+GetName(i) = o sütunun adı.
+dr[i] = o sütunun değeri.
+Her SQL satırı sözlük olur; bütün satırlar listeye eklenir.
+
+HATALI: List<Secenek> döndürmek, dr.Fill(dt) yazmak.
+DOĞRU: List<Dictionary<string, string>> ve while + for.
+
+8. DEFAULT.ASPX.CS | İKİ WEBMETHOD
+-----------------------------------
+NEREYE?
+Solution Explorer'da Default.aspx yanındaki oku aç, Default.aspx.cs'yi seç.
+Ctrl+F ile BindDataTable ve ListboxSelect2Yukle metotlarını bul.
+Page_Load içine yazma; iki WebMethod ayrı ayrı sayfa sınıfı içerisinde.
+Hazır başlık, jsonData değişkeni veya dc nesnesi varsa ikinci kez yazma.
+
+SORU 1 TAM METOT:
+
+[System.Web.Services.WebMethod(enableSession: true)]
+public static string ListboxSelect2Yukle()
+{
+    string jsonData = null;
+    DataClass dc = new DataClass();
+    var data = dc.Select2ListBoxYukle();
+    jsonData = MainClass.ConvertJsonData(data);
+    return jsonData;
+}
+
+SORU 2 TAM METOT:
+
+[System.Web.Services.WebMethod(enableSession: true)]
+public static string BindDataTable()
+{
+    string jsonData = null;
+    DataClass dc = new DataClass();
+    var data = dc.DataTableYukle();
+    jsonData = MainClass.ConvertJsonData(data);
+    return jsonData;
+}
+
+Aynı temel üç satır:
+DataClass nesnesi -> data -> JSON.
+Değişen: hangi DataClass metodunu çağırdığın.
+ConvertJsonData, hocanın hazır yardımcı metodu; yeniden tanımlama.
+Sınıf/metot isimlerini AJAX URL ile birebir eşleştir.
+
+9. DEFAULT.ASPX | HTML ALANI
+----------------------------
+NEREYE?
+Default.aspx sekmesi (uzantısı .cs DEĞİL).
+Ctrl+F ile "1. sorunun" yorumunu, Soru 1 ve Soru 2 kartlarını bul.
+İlk kartın card-body içine listeyi, ikinci kartın card-body içine tabloyu yaz.
+Fotoğrafta yaklaşık 170 ve 183. satırlar; gerçek dosyada numaralar değişebilir.
+Hazır kontrol varsa, tür ve id uyumlu olacak şekilde tamamla.
+
+SORU 1 - LISTBOX ÇIKARSA (ilk 5 senaryo):
+
+<select id="jsListbox" class="form-control" size="6">
+</select>
+
+SORU 1 - SELECT2 ÇIKARSA (son 5 senaryo):
+
+<select id="jsListbox" class="form-control">
+</select>
+
+Bu iki seçenekten yalnızca BİRİ yazılır.
+Her ikisinde id="jsListbox" aynı.
+
+SORU 2 - DATATABLE (bütün konularda aynı):
+
+<table id="tblDataTable" class="table table-bordered">
+</table>
+
+10. DEFAULT.ASPX | JAVASCRIPT AJAX - SORU 1
+-------------------------------------------
+NEREYE?
+Default.aspx dosyasının üst kısmındaki mevcut <script> bölümü.
+Ctrl+F ile ListboxSelect2Yukle JavaScript fonksiyonunu bul.
+Mevcut fonksiyon varsa gövdesini tamamla. Aynı fonksiyonu iki kez tanımlama.
+Aşağıdaki örnek hocanın jQuery, Select2 ve DataTables kütüphanelerinin
+sayfada hazır yüklü olduğu varsayımıyla yazılmıştır.
+
+function ListboxSelect2Yukle() {
+    $.ajax({
+        type: "POST",
+        url: "Default.aspx/ListboxSelect2Yukle",
+        data: "{}",
+        contentType: "application/json; charset=utf-8",
+        dataType: "json",
+        success: function (response) {
+            var data = JSON.parse(response.d);
+
+            $("#jsListbox").empty();
+
+            $.each(data, function (i, item) {
+                $("#jsListbox").append(
+                    new Option(item.text, item.id)
+                );
+            });
+
+            // Select2 istenirse aşağıdaki yorum işaretini kaldır:
+            // $("#jsListbox").select2();
+        },
+        error: function (xhr) {
+            console.log(xhr.responseText);
+        }
+    });
+}
+
+Listbox ise select2() satırı yorum olarak kalır.
+Select2 ise bu satır kullanılır:
+$("#jsListbox").select2();
+
+Ne yapıyor?
+POST ile C# WebMethod'a istek -> response.d -> JSON.parse.
+Her kayıt için new Option(text, id) oluşturur ve HTML select'e ekler.
+URL'deki metot adı Default.aspx.cs'deki WebMethod ile aynı.
+
+11. DEFAULT.ASPX | JAVASCRIPT AJAX - SORU 2
+-------------------------------------------
+NEREYE?
+Aynı <script> bölümünde BindDataTable JavaScript fonksiyonunu bul.
+İçini aşağıdaki gibi tamamla.
+
+function BindDataTable() {
+    $.ajax({
+        type: "POST",
+        url: "Default.aspx/BindDataTable",
+        data: "{}",
+        contentType: "application/json; charset=utf-8",
+        dataType: "json",
+        success: function (response) {
+            var data = JSON.parse(response.d);
+
+            if (data.length === 0) return;
+
+            var columns = Object.keys(data[0]).map(
+                function (key) {
+                    return { title: key, data: key };
+                }
+            );
+
+            $("#tblDataTable").DataTable({
+                data: data,
+                columns: columns
+            });
+        },
+        error: function (xhr) {
+            console.log(xhr.responseText);
+        }
+    });
+}
+
+Object.keys ilk satırdaki özellik (sütun) adlarını alır.
+DataTables bu sütunları ve kayıtları kullanarak tabloyu doldurur.
+Bu örnek ilk sayfa yüklemesinde bir kere çağrılmak üzere yazılmıştır.
+Hocanın şablonunda yeniden yükleme varsa aynı DataTable'ı ikinci kez
+başlatma; mevcut örneğin yeniden yükleme yöntemine uy.
+Gerçek uygulamada kullanıcı/veritabanı metinleri güvenli biçimde
+gösterilmeli; HTML olarak işlenmemelidir.
+
+12. DEFAULT.ASPX | SAYFA AÇILINCA ÇALIŞTIR
+------------------------------------------
+Aynı script bölümünde hazır window.onload varsa içine iki çağrıyı ekle.
+Yoksa:
+
+window.onload = function () {
+    ListboxSelect2Yukle();
+    BindDataTable();
+};
+
+Hazır başka sayfa açılış kodlarını silme.
+Hocanın hazır BasitAjaxOrnegi.aspx dosyasını referans al.
+
+13. ON FARKLI SENARYO | YALNIZCA DEĞİŞECEK YERLER
+------------------------------------------------
+Aşağıdaki veritabanı adları sınav belgesinde yer alıyor.
+Sütun, tablo ve dbo şeması İSE ÖRNEK. Gerçek veritabanında doğrula.
+Sorguları DataClass.cs içinde string sql metnine yaz.
+Initial Catalog'ı ConStr içinde değiştir. Diğer ortak C# / AJAX kodları aynı.
+
+01 KUYUMCU
+    Initial Catalog=web_KuyumcuDB;
+    Soru 1 Listbox: SELECT KategoriID, KategoriAdi FROM dbo.UrunKategorileri;
+    Soru 2: SELECT * FROM dbo.AltinSatislari;
+
+02 ECZANE
+    Initial Catalog=web_EczaneDB;
+    Soru 1 Listbox: SELECT GrupID, GrupAdi FROM dbo.IlacGruplari;
+    Soru 2: SELECT * FROM dbo.IlacStoklari;
+
+03 OTEL
+    Initial Catalog=web_OtelDB;
+    Soru 1 Listbox: SELECT TipID, TipAdi FROM dbo.OdaTipleri;
+    Soru 2: SELECT * FROM dbo.Rezervasyonlar;
+
+04 KARGO
+    Initial Catalog=web_KargoDB;
+    Soru 1 Listbox: SELECT SubeID, SubeAdi FROM dbo.Subeler;
+    Soru 2: SELECT * FROM dbo.Gonderiler;
+
+05 SİNEMA
+    Initial Catalog=web_SinemaDB;
+    Soru 1 Listbox: SELECT TurID, TurAdi FROM dbo.FilmTurleri;
+    Soru 2: SELECT * FROM dbo.FilmSeanslari;
+
+06 SPOR SALONU
+    Initial Catalog=web_SporSalonuDB;
+    Soru 1 Select2: SELECT PaketID, PaketAdi FROM dbo.UyelikPaketleri;
+    Soru 2: SELECT * FROM dbo.Uyeler;
+
+07 VETERİNER
+    Initial Catalog=web_VeterinerDB;
+    Soru 1 Select2: SELECT TurID, TurAdi FROM dbo.HayvanTurleri;
+    Soru 2: SELECT * FROM dbo.Muayeneler;
+
+08 OTO GALERİ
+    Initial Catalog=web_OtoGaleriDB;
+    Soru 1 Select2: SELECT MarkaID, MarkaAdi FROM dbo.Markalar;
+    Soru 2: SELECT * FROM dbo.AracSatislari;
+
+09 EMLAK
+    Initial Catalog=web_EmlakDB;
+    Soru 1 Select2: SELECT SemtID, SemtAdi FROM dbo.Semtler;
+    Soru 2: SELECT * FROM dbo.SatilikIlanlar;
+
+10 ÇİÇEKÇİ
+    Initial Catalog=web_CicekciDB;
+    Soru 1 Select2: SELECT TurID, TurAdi FROM dbo.CicekTurleri;
+    Soru 2: SELECT * FROM dbo.CicekSiparisleri;
+
+14. ÇALIŞTIRMA / HATA KONTROLÜ
+------------------------------
+Ctrl+Shift+S -> her şeyi kaydet.
+Ctrl+Shift+B -> derle.
+Error List -> kırmızı hataları kontrol et.
+F5 veya IIS Express -> çalıştır.
+
+Sorun olduğunda:
+- SQL Invalid object name -> gerçek DB/tablo/şema doğru mu?
+- Invalid column name -> sütun adını SSMS'den kontrol et.
+- Login failed -> sunucu/giriş bilgileri doğru mu?
+- C# tür hatası -> Secenek, Dictionary ve dönüş türleri uyuşuyor mu?
+- WebMethod hatası -> metot public static ve WebMethod nitelikli mi?
+- Tarayıcıda boş ekran -> F12 -> Network -> AJAX isteği, HTTP kodu;
+  F12 -> Console -> hata mesajı.
+- JSON.parse hatası -> sunucu cevabı gerçekten beklenen JSON metni mi?
+- Select2 is not a function / DataTable is not a function ->
+  ilgili kütüphane yüklenmiş mi, jQuery sırası doğru mu?
+- HTML görünmüyor -> id ve jQuery seçicileri birebir aynı mı?
+
+15. 45 DAKİKA DENEME
+--------------------
+00-05: SQL bağlantısı ve tablo/sütun isimleri.
+05-10: MainClass taşıyıcı, DataClass bağlantısı.
+10-22: DataClass iki metot.
+22-27: Default.aspx.cs iki WebMethod.
+27-38: Default.aspx HTML ve AJAX.
+38-45: Derle, çalıştır, hataları düzelt.
+
+Prova: web_EczaneDB örneği.
+Gerçek şema olarak varsay: IlacGruplari(GrupNo, GrupBasligi);
+StokBilgileri(StokNo, IlacAdi, Miktar).
+Soru 1: Listbox. Soru 2: DataTable.
+Önce kendin çöz, sonra örnek SQL cevaplarını kontrol et:
+SELECT GrupNo, GrupBasligi FROM dbo.IlacGruplari;
+SELECT * FROM dbo.StokBilgileri;
+
+16. GITHUB'A KİŞİSEL ÇALIŞMA ARŞİVİ OLARAK YÜKLEME
+--------------------------------------------------
+Bu dosyayı UTF-8 kodlamasıyla .txt olarak sakla.
+GitHub'da kendi hesabında yeni ve boş, tercihen PRIVATE bir repository
+oluştur (ör. sql-visual-studio-calisma). README, gitignore, lisans ekleme;
+aşağıdaki komutlar BOŞ repo içindir.
+Sadece bu çalışma dosyasını yükle, gerçek bağlantı sırlarını ya da hocanın
+dağıttığı özel kaynak dosyalarını yükleme.
+
+Windows'ta dosyayı ayrı bir klasöre koy.
+Klasörü aç, sağ tık -> Terminalde aç.
+Aşağıdaki komutlarda KULLANICI_ADIN kısmını kendi GitHub kullanıcı adınla,
+repo adını da kendi repo adınla değiştir.
+
+git init
+git add SQL_Visual_Studio_Sinav_Calisma_Notu.txt
+git commit -m "SQL ve Visual Studio sinav oncesi calisma notu"
+git branch -M main
+git remote add origin https://github.com/KULLANICI_ADIN/sql-visual-studio-calisma.git
+git push -u origin main
+
+İlk commit'te Git kimlik ayarı istenirse:
+git config --global user.name "Ad Soyad"
+git config --global user.email "GITHUB_EPOSTA_ADRESIN"
+Ardından commit komutunu yeniden çalıştır.
+Push sırasında tarayıcıda GitHub hesabına giriş yapman gerekebilir.
+Parola veya erişim anahtarını dosyaya ya da Git komutlarına yazma.
+
+Sonraki düzenlemelerini yüklemek için:
+git add SQL_Visual_Studio_Sinav_Calisma_Notu.txt
+git commit -m "Calisma notunu guncelle"
+git push
+
+Repo zaten dosyalar içeriyorsa bu komutlarla üstüne yazmaya çalışma;
+önce repoyu klonla, TXT dosyasını içine kopyala ve add/commit/push yap.
+
+SON TEKRAR:
+DB adı + Soru 1'in iki sütunu ve tablosu + Soru 2'nin tablosu
++ Listbox/Select2 seçimi = değişen yerler.
+Diğer kodların amacını anlamaya çalışarak evde dene.
+=================================================================
